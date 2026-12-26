@@ -41,6 +41,28 @@ int main() {
     azimuth::ThreadBlock thread(processBlock,nullptr,nullptr,256);
     if(thread.enter()){std::fprintf(stderr,"gs nao configurado\n");return 1;}
 
+    // Language and speech labels requested by Azimuth 1.0.4.
+    {
+        uint16_t label[128]={};
+        auto matches=[&](const char16_t* tag,uint32_t type,const char16_t* expected) {
+            int needed=win_GetLocaleInfoEx(w(tag),type,nullptr,0);
+            return needed==int(std::u16string(expected).size()+1)&&
+                   win_GetLocaleInfoEx(w(tag),type,label,needed)==needed&&text(label)==expected;
+        };
+        check(matches(u"de",0x1001,u"German")&&matches(u"es-MX",0x1002,u"Mexico")&&
+              matches(u"es-ES",0x1002,u"Spain"),"nomes de idiomas e regioes");
+        check(matches(u"en",0x1001,u"English")&&!win_GetLocaleInfoEx(w(u"en"),0x1002,label,128)&&
+              !win_GetLocaleInfoEx(w(u"zh-Hant"),0x1002,nullptr,0)&&matches(u"en-GB",0x1002,u"United Kingdom"),
+              "idiomas sem regiao nao recebem parenteses vazios");
+        check(matches(u"pt-BR",0x72,u"Portuguese (Brazil)")&&matches(u"PT_pt",0x72,u"Portuguese (Portugal)")&&
+              matches(u"zh-Hans",0x72,u"Chinese (Simplified)")&&matches(u"zh-Hant",0x72,u"Chinese (Traditional)"),
+              "variantes regionais e escritas");
+        check(matches(nullptr,0x72,u"English (United States)")&&matches(u"xx-YY",0x72,u"xx-YY")&&
+              matches(u"fr",0x80001001,u"French"),"idioma padrao, identificador desconhecido e sinalizadores");
+        check(!win_GetLocaleInfoEx(w(u"ja"),0x1001,label,2)&&win_GetLastError()==122,
+              "GetLocaleInfoEx recusa buffer insuficiente");
+    }
+
     // _initterm_e: stops at the first initializer that fails, with its result.
     void* table[]={reinterpret_cast<void*>(&initOk),nullptr,reinterpret_cast<void*>(&initFails),reinterpret_cast<void*>(&initOk)};
     check(win__initterm_e(table,table+4)==7&&calls==2,"_initterm_e para no primeiro inicializador que falha");
