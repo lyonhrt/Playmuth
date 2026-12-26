@@ -37,6 +37,8 @@ struct StopInfo {
     bool stopped=false;std::string reason;
     bool missingImport=false;uint32_t slot=0;uint64_t returnAddress=0;
     std::vector<uint64_t> trace;uint32_t threadId=0;
+    enum class Action {Diagnostic,Launcher,Home};
+    Action action=Action::Diagnostic;
 };
 // Records the stop (if first) and ends the calling engine thread.
 [[noreturn]] void stopRun(StopInfo info);

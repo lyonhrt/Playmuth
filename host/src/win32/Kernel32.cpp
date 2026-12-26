@@ -222,11 +222,17 @@ extern "C" int32_t win_GetVersionExW(void* info) {
 }
 namespace {std::atomic<void*> unhandledFilter{nullptr};}
 extern "C" void* win_SetUnhandledExceptionFilter(void* filter){return unhandledFilter.exchange(filter);}
+[[noreturn]] static void stopProcess(const char* function,uint32_t code) {
+    azimuth::StopInfo stop;
+    stop.reason=std::string("o motor chamou ")+function+", codigo "+std::to_string(code);
+    if(code==0)stop.action=azimuth::StopInfo::Action::Home;
+    azimuth::stopRun(std::move(stop));
+}
 extern "C" int32_t win_TerminateProcess(void* process,uint32_t code) {
     if(process!=win_GetCurrentProcess()){setLastError(ErrorInvalidHandle);return 0;}
-    stopGuest("o motor chamou TerminateProcess, codigo "+std::to_string(code));
+    stopProcess("TerminateProcess",code);
 }
-extern "C" void win_ExitProcess(uint32_t code){stopGuest("o motor chamou ExitProcess, codigo "+std::to_string(code));}
+extern "C" void win_ExitProcess(uint32_t code){stopProcess("ExitProcess",code);}
 
 // ---- Synchronization ----------------------------------------------------
 // Blocking acquisitions wake every 100 ms: once the run is stopping, the

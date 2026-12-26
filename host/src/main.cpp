@@ -38,6 +38,11 @@
 #include <thread>
 #include <unistd.h>
 
+#ifdef AZIMUTH_TITLE
+extern "C" int sceSystemServiceLoadExec(const char* path,char* const argv[]);
+[[noreturn]] void quitToHome();
+#endif
+
 namespace azimuth {
 namespace {
 constexpr size_t MainStackSize=8u<<20;
@@ -513,12 +518,27 @@ int main(int argc,char** argv) {
                 if(waitForStop(100)||run.mainDone)break;
                 loopStage=2;frames.save();
             }
+#ifdef AZIMUTH_TITLE
+            // A clean process exit needs neither a final frame nor a guest join.
+            if(stopInfo().action==StopInfo::Action::Home)quitToHome();
+#endif
             if(runStopping()&&!waitForGuestThreads(3000))
                 note("Threads do motor ainda ativas depois da parada: "+std::to_string(liveGuestThreads()));
             frames.serial=0;frames.save(true);
             if(frames.saved)note("Quadros do launcher gravados: "+std::to_string(frames.saved)+" (o ultimo fica em frame.png)");
             if(!run.error.empty())throw std::runtime_error(run.error);
             auto stop=stopInfo();
+#ifdef AZIMUTH_TITLE
+            // Replace the entire title so the guest address space, graphics
+            // device and host workers all belong to a single game session.
+            if(stop.action==StopInfo::Action::Launcher) {
+                note("Quit to Launcher: reiniciando Playmuth, pid="+std::to_string(getpid()));
+                flushNotes(false);
+                char* args[]={nullptr};
+                int result=sceSystemServiceLoadExec("/app0/eboot.bin",args);
+                throw std::runtime_error("Quit to Launcher: sceSystemServiceLoadExec retornou "+hex(uint32_t(result)));
+            }
+#endif
             if(stop.missingImport) {
                 auto name=importName(stop.slot);
                 note("IMPORT SEM ADAPTACAO CHAMADO: "+name+" (import "+std::to_string(stop.slot)+"), chamado de "+describe(stop.returnAddress)+
