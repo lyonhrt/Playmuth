@@ -4,6 +4,7 @@
 // console, COM without registered classes. What would need real work
 // (structured exception dispatch, HLSL compilation) stays a diagnostic stop.
 #include "Win32.h"
+#include "../GuestThreads.h"
 #include <atomic>
 #include <mutex>
 #include <random>
@@ -276,9 +277,27 @@ extern "C" uint32_t win_GetSystemWindowsDirectoryW(uint16_t* buffer,uint32_t siz
     std::memcpy(buffer,directory,sizeof directory);
     return needed-1;
 }
-// Azimuth 1.0.2 starts itself again on the way back to the launcher; a title
-// has no second process. It logs the error and the session ends.
+#ifdef AZIMUTH_TITLE
+// Quit to Launcher requests the current executable with a game selection.
+// Match only that form. The native title always starts with a fresh command line.
+static bool launcherRestart(const uint16_t* application,const uint16_t* command) {
+    const auto& image=process().modulePath;
+    if(!application||!command||image.empty()||fromGuest(application)!=image)return false;
+    const auto line=fromGuest(command);
+    const auto prefix=u"\""+image+u"\" --game=";
+    return line.size()>prefix.size()&&line.compare(0,prefix.size(),prefix)==0&&
+           line.find_first_not_of(u"abcdefghijklmnopqrstuvwxyz0123456789-_",prefix.size())==line.npos;
+}
+#endif
 extern "C" int32_t win_CreateProcessW(const uint16_t* application,uint16_t* command,void*,void*,int32_t,uint32_t,void*,const uint16_t*,void*,void*) {
+#ifdef AZIMUTH_TITLE
+    if(launcherRestart(application,command)) {
+        azimuth::StopInfo stop;
+        stop.reason="Quit to Launcher";
+        stop.action=azimuth::StopInfo::Action::Launcher;
+        azimuth::stopRun(std::move(stop));
+    }
+#endif
     log("CreateProcessW: o titulo nao inicia outro processo ("+(application?utf8(application,length(application)):std::string("sem aplicativo"))+
         (command?", "+utf8(command,length(command)):std::string())+")");
     setLastError(ErrorNotSupported);return 0;
